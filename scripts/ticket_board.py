@@ -34,16 +34,13 @@ TICKET_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]+-\d+)\b")
 
 
 def resolve_tickets_dir(target: Path) -> tuple[Path, Path]:
-    """Return (repo_root, tickets_dir) for a given path."""
+    """Return (repo_root, tickets_dir) requiring target to be the project root."""
     resolved = target.resolve()
-    if (resolved / "tickets").is_dir():
-        return resolved, resolved / "tickets"
-    if resolved.name == "tickets" and resolved.is_dir():
-        return resolved.parent, resolved
-    if any(TICKET_FILE_RE.match(p.name) for p in resolved.glob("*.md")):
-        return resolved.parent, resolved
+    tickets_dir = resolved / "tickets"
+    if tickets_dir.is_dir():
+        return resolved, tickets_dir
     raise FileNotFoundError(
-        f"No 'tickets/' directory or ticket files found in: {resolved}"
+        f"Run this command from the project root containing a 'tickets/' directory (current: {resolved})"
     )
 
 

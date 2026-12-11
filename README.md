@@ -23,8 +23,11 @@ A stack-agnostic agent skill for turning a substantial software idea or initiati
 ```text
 project-kickoff/
 ├── SKILL.md                   # Core workflow, boundaries, and routing rules
+├── pyproject.toml             # Packaging metadata for the global kickoff-board CLI
 ├── scripts/
-│   └── ticket_board.py        # Read-only local ticket visualizer (10s auto-refresh) & validator
+│   ├── ticket_board.py        # Read-only local ticket visualizer (10s auto-refresh) & validator
+│   ├── install.ps1            # Windows installer for the global kickoff-board CLI
+│   └── install.sh             # macOS/Linux installer for the global kickoff-board CLI
 └── references/
     ├── work-modes.md          # Discovery & scoping rules per project mode
     └── ticketing.md           # Source-of-truth rules and minimal Markdown ticket template
@@ -54,12 +57,25 @@ npx skills update project-kickoff -g -y
 
 ## Ticket Visualizer (Read-Only, Local)
 
-Run from any project root that uses `tickets/` (`tickets/README.md` + `tickets/<PREFIX>-NNN.md`):
+`npx skills add` copies the skill and `scripts/ticket_board.py` (which contains the exact same embedded board UI for every user), **but it does not register global CLI binaries in `PATH`**. Run the one-time installer script after installing the skill so `kickoff-board` works everywhere:
 
 ```powershell
-uv run D:\skills\project-kickoff\scripts\ticket_board.py
+# Windows (after npx skills add):
+powershell -ExecutionPolicy Bypass -File "$HOME\.agents\skills\project-kickoff\scripts\install.ps1"
+
+# macOS / Linux (after npx skills add):
+bash ~/.agents/skills/project-kickoff/scripts/install.sh
+
+# Or install directly via uv without running the script:
+uv tool install --force "$HOME\.agents\skills\project-kickoff"
+```
+
+Then run from **any project root** containing `tickets/`:
+
+```powershell
+kickoff-board
 # Or validate only (no server):
-uv run D:\skills\project-kickoff\scripts\ticket_board.py --validate
+kickoff-board --validate
 ```
 
 Features:

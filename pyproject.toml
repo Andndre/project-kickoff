@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-kickoff-board"
+version = "0.1.0"
+description = "Read-only local ticket visualizer and validator for project-kickoff repositories"
+requires-python = ">=3.11"
+
+[project.scripts]
+kickoff-board = "ticket_board:main"
+
+[tool.setuptools]
+package-dir = {"" = "scripts"}
+py-modules = ["ticket_board"]
