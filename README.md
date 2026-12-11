@@ -23,6 +23,8 @@ A stack-agnostic agent skill for turning a substantial software idea or initiati
 ```text
 project-kickoff/
 ├── SKILL.md                   # Core workflow, boundaries, and routing rules
+├── scripts/
+│   └── ticket_board.py        # Read-only local ticket visualizer (10s auto-refresh) & validator
 └── references/
     ├── work-modes.md          # Discovery & scoping rules per project mode
     └── ticketing.md           # Source-of-truth rules and minimal Markdown ticket template
@@ -30,9 +32,37 @@ project-kickoff/
 
 ## Installation
 
-Clone or symlink this directory into your agent's skills folder, for example:
+### Via `npx skills` (Recommended for Gemini & other AI agents)
 
-```bash
-# Example for local agent skills
-ln -s /path/to/project-kickoff ~/.agents/skills/project-kickoff
+Works even when the repository is private (uses your local `git` / `gh` credentials or SSH key). Add `--bypass-audit` for private repos:
+
+```powershell
+# From private GitHub repo (HTTPS or SSH)
+npx skills add https://github.com/Andndre/project-kickoff.git -g -a '*' -y --bypass-audit
+# or
+npx skills add git@github.com:Andndre/project-kickoff.git -g -a '*' -y --bypass-audit
+
+# From local directory (symlinks by default; add --copy to copy files instead)
+npx skills add D:\skills\project-kickoff -g -a '*' -y
 ```
+
+To update after pushing changes:
+
+```powershell
+npx skills update project-kickoff -g -y
+```
+
+## Ticket Visualizer (Read-Only, Local)
+
+Run from any project root that uses `tickets/` (`tickets/README.md` + `tickets/<PREFIX>-NNN.md`):
+
+```powershell
+uv run D:\skills\project-kickoff\scripts\ticket_board.py
+# Or validate only (no server):
+uv run D:\skills\project-kickoff\scripts\ticket_board.py --validate
+```
+
+Features:
+- Read-only local web board & phase roadmap with **10-second auto-refresh** (smart diffing preserves scroll/drawer state).
+- Health linter for duplicate index entries, missing dependencies, dependency cycles, and `DONE` tickets with unchecked criteria.
+- **Copy Prompt** builder in the ticket drawer to start a new AI session for a single ticket or batch with dependency-aware companion tickets.

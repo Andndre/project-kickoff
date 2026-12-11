@@ -12,6 +12,13 @@ Read this reference when creating, prioritizing, or continuing project tickets.
    - statuses such as `TODO`, `IN_PROGRESS`, `BLOCKED`, and `DONE`, unless the project already uses different terms.
 4. Keep the system easy to maintain. Add validation scripts or automation only when the volume and repeated failure modes justify them. Reuse existing validators when available.
 
+For repositories using the Markdown fallback (`tickets/README.md` + `tickets/<PREFIX>-NNN.md`), you can inspect readiness, validate dependencies, and generate new-session prompts with the bundled stdlib script (`scripts/ticket_board.py` in this skill):
+
+```powershell
+uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir .
+uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir . --validate
+```
+
 For example, a mature Markdown fallback uses an index pointing to canonical per-ticket files, lets dependencies determine readiness, and adds a lightweight validator for IDs, required sections, dependency cycles, and completion criteria only when ticket volume warrants it. Keep identifiers, sections, and evidence layouts tailored to the repository.
 
 ## Ticket content
