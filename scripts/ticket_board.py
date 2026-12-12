@@ -24,9 +24,12 @@ from pathlib import Path
 from typing import Any
 
 VALID_STATUSES = {"TODO", "IN_PROGRESS", "BLOCKED", "DONE"}
+PLACEHOLDER_BRANCHES = {"", "-", "none", "n/a", "unassigned", "tbd"}
+BOARD_START_MARKER = "<!-- TICKET_BOARD_START -->"
+BOARD_END_MARKER = "<!-- TICKET_BOARD_END -->"
 TICKET_FILE_RE = re.compile(r"^([A-Z][A-Z0-9]+-\d+)\.md$")
-HEADING_RE = re.compile(r"^#\s+([A-Z][A-Z0-9]+-\d+)(?:\s*[:\-–]\s*|\s+)(.+)$")
-META_RE = re.compile(r"^(Status|Phase|Depends|Owner|Updated)\s*:\s*(.+)$", re.I | re.M)
+HEADING_RE = re.compile(r"^#\s+([A-Z][A-Z0-9]+-\d+)(?:\s*[:\-–]\s*|\s+)(.+)$", re.M)
+META_RE = re.compile(r"^(Status|Phase|Depends|Owner|Branch|Updated)\s*:\s*(.+)$", re.I | re.M)
 SECTION_RE = re.compile(r"^##\s+(.+)$", re.M)
 CHECK_DONE_RE = re.compile(r"^\s*-\s+\[[xX]\]\s+(.+)$", re.M)
 CHECK_TODO_RE = re.compile(r"^\s*-\s+\[\s\]\s+(.+)$", re.M)
@@ -67,7 +70,7 @@ def parse_sections(content: str) -> list[dict[str, str]]:
 
 def parse_ticket_file(path: Path, repo_root: Path) -> dict[str, Any]:
     """Parse a single <PREFIX>-NNN.md ticket file."""
-    content = path.read_text(encoding="utf-8")
+    content = path.read_text(encoding="utf-8-sig")
     file_match = TICKET_FILE_RE.match(path.name)
     file_id = file_match.group(1) if file_match else path.stem
 
@@ -95,6 +98,7 @@ def parse_ticket_file(path: Path, repo_root: Path) -> dict[str, Any]:
     status = meta.get("Status", "TODO").upper()
     phase = meta.get("Phase", "Unassigned")
     owner = meta.get("Owner", "unassigned")
+    branch = meta.get("Branch", "").strip()
     updated = meta.get("Updated", "")
 
     done_items = CHECK_DONE_RE.findall(content)
@@ -117,6 +121,7 @@ def parse_ticket_file(path: Path, repo_root: Path) -> dict[str, Any]:
         "phase": phase,
         "depends": depends,
         "owner": owner,
+        "branch": branch,
         "updated": updated,
         "criteria_done": len(done_items),
         "criteria_total": len(done_items) + len(todo_items),
@@ -156,7 +161,7 @@ def load_board_data(target: Path) -> dict[str, Any]:
     readme_path = tickets_dir / "README.md"
     readme_ids: list[str] = []
     if readme_path.is_file():
-        readme_text = strip_code_fences(readme_path.read_text(encoding="utf-8"))
+        readme_text = strip_code_fences(readme_path.read_text(encoding="utf-8-sig"))
         # Only count list-item references (`- [ID]` or `- ID`) so prose mentions aren't flagged
         for line in readme_text.splitlines():
             stripped = line.strip()
@@ -206,6 +211,16 @@ def load_board_data(target: Path) -> dict[str, Any]:
 
     for tid in tickets:
         visit(tid)
+
+    # Validate unique non-placeholder Branch assignments across tickets
+    branch_owners: dict[str, list[str]] = {}
+    for tid, t in tickets.items():
+        branch = t.get("branch", "").strip()
+        if branch.lower() not in PLACEHOLDER_BRANCHES:
+            branch_owners.setdefault(branch, []).append(tid)
+    for branch, tids in sorted(branch_owners.items()):
+        if len(tids) > 1:
+            warnings.append(f"Duplicate Branch '{branch}' used by: {', '.join(sorted(tids))}")
 
     # Enrich readiness, reverse dependencies, and companion suggestions
     unblocks_map: dict[str, list[str]] = {tid: [] for tid in tickets}
@@ -307,6 +322,60 @@ def load_board_data(target: Path) -> dict[str, Any]:
     ).encode("utf-8")
     payload["hash"] = hashlib.sha256(digest_source).hexdigest()[:16]
     return payload
+
+
+def _md_cell(value: str) -> str:
+    """Escape markdown table cell delimiters and normalize whitespace."""
+    return value.replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+
+
+def render_readme_board_block(payload: dict[str, Any]) -> str:
+    """Render the idempotent Markdown summary table block for tickets/README.md."""
+    lines = [
+        BOARD_START_MARKER,
+        "| ID | Title | Owner | Branch | Depends | Readiness | Status |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for t in payload["tickets"]:
+        ticket_link = f"[{t['id']}]({Path(t['path']).name})"
+        title = _md_cell(t["title"])
+        owner = _md_cell(t["owner"])
+        branch = _md_cell(t.get("branch") or "-")
+        depends = _md_cell(", ".join(t["depends"]) if t["depends"] else "none")
+        readiness = _md_cell(t["board_column"])
+        status = _md_cell(t["status"])
+        lines.append(f"| {ticket_link} | {title} | {owner} | {branch} | {depends} | {readiness} | {status} |")
+    lines.append(BOARD_END_MARKER)
+    return "\n".join(lines)
+
+
+def sync_readme(target: Path, payload: dict[str, Any] | None = None) -> Path:
+    """Idempotently update tickets/README.md with the current ticket summary table."""
+    _, tickets_dir = resolve_tickets_dir(target)
+    board_data = payload if payload is not None else load_board_data(target)
+    block = render_readme_board_block(board_data)
+    readme_path = tickets_dir / "README.md"
+
+    if readme_path.is_file():
+        existing = readme_path.read_text(encoding="utf-8-sig")
+        start_idx = existing.find(BOARD_START_MARKER)
+        end_idx = existing.find(BOARD_END_MARKER)
+        if start_idx != -1 and end_idx != -1 and start_idx < end_idx:
+            updated = (
+                existing[:start_idx]
+                + block
+                + existing[end_idx + len(BOARD_END_MARKER):]
+            )
+            if not updated.endswith("\n"):
+                updated += "\n"
+        else:
+            trimmed = existing.rstrip()
+            updated = f"{trimmed}\n\n{block}\n" if trimmed else f"{block}\n"
+    else:
+        updated = f"# Tickets\n\n{block}\n"
+
+    readme_path.write_text(updated, encoding="utf-8", newline="\n")
+    return readme_path
 
 
 HTML_PAGE = r"""<!DOCTYPE html>
@@ -605,6 +674,7 @@ function filteredTickets() {
       t.id.toLowerCase().includes(q) ||
       t.title.toLowerCase().includes(q) ||
       t.owner.toLowerCase().includes(q) ||
+      (t.branch || "").toLowerCase().includes(q) ||
       t.phase.toLowerCase().includes(q)
     );
   });
@@ -799,6 +869,7 @@ function renderDrawer() {
       <div><strong>Status</strong><br/>${esc(t.status)}</div>
       <div><strong>Phase</strong><br/>${esc(t.phase)}</div>
       <div><strong>Owner</strong><br/>${esc(t.owner)}</div>
+      <div><strong>Branch</strong><br/>${esc(t.branch || "-")}</div>
       <div><strong>Updated</strong><br/>${esc(t.updated || "-")}</div>
       <div><strong>Depends</strong><br/>${depsHtml}</div>
       <div><strong>Unblocks</strong><br/>${unblocksHtml}</div>
@@ -1011,6 +1082,11 @@ def main() -> int:
         action="store_true",
         help="Validate tickets and print summary/warnings without starting the server",
     )
+    parser.add_argument(
+        "--sync-readme",
+        action="store_true",
+        help="Idempotently sync the ticket summary table in tickets/README.md",
+    )
     args = parser.parse_args()
     target = Path(args.dir)
 
@@ -1019,6 +1095,16 @@ def main() -> int:
     except (FileNotFoundError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+
+    if args.sync_readme:
+        try:
+            readme_path = sync_readme(target, payload)
+        except OSError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Synced {readme_path} ({payload['counts']['total']} tickets).")
+        if not args.validate:
+            return 0
 
     if args.validate:
         c = payload["counts"]
