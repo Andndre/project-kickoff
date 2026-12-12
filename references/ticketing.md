@@ -111,6 +111,22 @@ When two or more developers or coding agents work in parallel, apply these rules
 2. **Explicit File Ownership:** Every parallel ticket must define `Allowed paths` (files or directories the ticket may modify) and `Do not touch` (shared or locked files) inside `## Scope and boundary` to prevent merge conflicts across concurrent agents.
 3. **Branch, Remote Claim & Sync per Ticket:** Assign `Owner` and a dedicated `Branch` (for example, `feat/APP-002-short-slug`) at kickoff. Avoid assigning two active tickets to the same branch. Before an agent starts a `READY` ticket on any device, run `git fetch` and verify that the ticket's branch (or a claim commit/PR) does not already exist on the remote. When claiming a ticket (`Status: IN_PROGRESS` + `Owner`), push the claim/branch immediately (or claim via a remote tracker) so other devices do not pick up the same ticket.
 4. **Zero-Token Board Sync:** During feature implementation, an agent may only update the canonical `Status:` inside its own ticket file (`tickets/<PREFIX>-NNN.md`) before committing. Never edit `tickets/README.md` manually during feature work, and do not re-read `tickets/README.md` on every ticket session; regenerate the summary table using `kickoff-board --sync-readme` locally or via CI on push/merge.
+5. **Role/Domain Ticket Prefixes:** When multiple contributors create or expand tickets in parallel branches, assign distinct uppercase prefixes per domain or owner (for example, `CORE-NNN` for shared contracts, `BE-NNN` for backend, `FE-NNN` for frontend) to prevent numbering collisions. Always use integer numbers (`<PREFIX>-NNN.md`); never use letter or dot suffixes like `BE-001a.md` or `BE-001.1.md`.
+
+### Neutral `AGENTS.md` snippet for target repos
+
+When setting up a multi-developer or multi-agent repository, add these rules to the target repo's `AGENTS.md` (without referencing `project-kickoff`, `kickoff-board`, or external skill repos so repository rules remain self-contained and tool-agnostic):
+
+```markdown
+## Ticket & Multi-Device Coordination
+
+- **Ticket naming & prefixes:** Use `tickets/<PREFIX>-NNN.md` with integer IDs only (never `BE-001a` or `BE-001.1`). Assign one prefix per domain/role to avoid numbering collisions when creating or expanding tickets in parallel (e.g., `CORE-*` for shared contracts, `BE-*` for backend, `FE-*` for frontend).
+- **Required ticket fields:** Include `Status` (`TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`), `Phase`, `Depends`, `Owner`, `Branch`, `## Scope and boundary` (`Allowed paths` and `Do not touch`), `## Acceptance criteria`, `## Verification`, and `## Handoff`.
+- **Remote claim before starting:** Run `git fetch` first to verify no remote branch or PR already exists for the ticket. Check out the ticket's dedicated `Branch`, set `Status: IN_PROGRESS` and `Owner`, and push the claim/branch immediately so other devices do not pick up the same ticket.
+- **File ownership:** Only modify files listed in `Allowed paths` and never touch files in `Do not touch`.
+- **Token-efficient reading & handoff:** Read only the assigned ticket file (plus direct dependencies if needed)—do not scan all files in `tickets/`. Keep `Context minimum` and `Handoff` concise using `path/to/file` and symbol pointers, final decisions, and the exact next step.
+- **Index hygiene:** Do not manually edit the synced summary table in `tickets/README.md` during feature work.
+```
 
 ### Board sync and CI automation
 
