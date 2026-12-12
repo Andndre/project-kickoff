@@ -128,6 +128,19 @@ When setting up a multi-developer or multi-agent repository, add these rules to 
 - **Index hygiene:** Do not manually edit the synced summary table in `tickets/README.md` during feature work.
 ```
 
+### Parallel worktree execution
+
+When running multiple coding agents concurrently on the same machine, isolate each agent in its own Git worktree:
+
+1. **Assign before spawning:** Assign each agent a distinct `READY` ticket and unique `Branch` before creating worktrees so two agents never claim the same ticket.
+2. **Create & bootstrap per ticket:** From the updated base branch (after `-001` contract freeze), create one worktree per ticket:
+   ```powershell
+   git worktree add ../wt-APP-002 -b feat/APP-002-short-slug
+   ```
+   Copy required gitignored files (such as `.env`) and install/sync dependencies (`uv sync`, `pnpm install`, etc.) inside the new worktree before running verification.
+3. **Stay inside the worktree:** Each agent must work strictly inside its assigned worktree directory and `Allowed paths`. Never run `git checkout` on a branch already active in another worktree (`git worktree list`), and do not modify the main worktree.
+4. **Merge, sync & cleanup:** Once verified and marked `DONE`, merge or PR the branch back into `main`, run `kickoff-board --dir . --sync-readme --validate` on `main`, and remove the finished worktree (`git worktree remove ../wt-APP-002`).
+
 ### Board sync and CI automation
 
 Run `--sync-readme` to idempotently update the `<!-- TICKET_BOARD_START -->` ... `<!-- TICKET_BOARD_END -->` table in `tickets/README.md` without touching custom notes outside those markers:

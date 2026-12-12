@@ -813,7 +813,7 @@ ${agentsLine}2. ${modeNote}
 ${ticketBlocks}
 
 Aturan eksekusi:
-- Sebelum mulai di tim multi-device, jalankan \`git fetch\` dan pastikan branch tiket belum diklaim/dikerjakan di remote, lalu checkout/buat branch tiket yang tercantum.
+- Sebelum mulai di tim multi-device/multi-agent, jalankan \`git fetch\` dan pastikan branch tiket belum diklaim di remote atau dipakai worktree lain. Jika sesi ini sudah berada di worktree khusus tiket, tetap bekerja di folder worktree tersebut; jika di repo utama, checkout/buat branch tiket yang tercantum.
 - Baca file tiket target lengkapnya sebelum mengubah kode, lalu ubah \`Status: IN_PROGRESS\` dan isi \`Owner\` (di tim multi-orang/multi-device, sinkronkan klaim tiket ke remote sesuai konvensi tim agar device lain tidak mengambil tiket yang sama).
 - Jaga cakupan sesuai Scope & boundary (\`Allowed paths\` dan \`Do not touch\`) di tiket; jangan mengubah file di luar kebutuhan tiket.
 - Jalankan verifikasi yang relevan sesuai proyek dan catat hasil aktual di bagian Verification.
