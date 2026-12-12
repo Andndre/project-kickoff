@@ -55,9 +55,9 @@ To update after pushing changes:
 npx skills update project-kickoff -g -y
 ```
 
-## Ticket Visualizer (Read-Only, Local)
+## Ticket Validator & README Sync (`kickoff-board`)
 
-`npx skills add` copies the skill and `scripts/ticket_board.py` (which contains the exact same embedded board UI for every user), **but it does not register global CLI binaries in `PATH`**. Run the one-time installer script after installing the skill so `kickoff-board` works everywhere:
+`npx skills add` copies the skill and `scripts/ticket_board.py`, **but it does not register global CLI binaries in `PATH`**. Run the one-time installer script after installing the skill so `kickoff-board` works everywhere:
 
 ```powershell
 # Windows (after npx skills add):
@@ -73,12 +73,11 @@ uv tool install --force "$HOME\.agents\skills\project-kickoff"
 Then run from **any project root** containing `tickets/`:
 
 ```powershell
-kickoff-board
-# Or validate only (no server):
 kickoff-board --validate
+# Or sync tickets/README.md table and validate:
+kickoff-board --sync-readme --validate
 ```
 
 Features:
-- Read-only local web board & phase roadmap with **10-second auto-refresh** (smart diffing preserves scroll/drawer state).
-- Health linter for duplicate index entries, missing dependencies, dependency cycles, and `DONE` tickets with unchecked criteria.
-- **Copy Prompt** builder in the ticket drawer to start a new AI session for a single ticket or batch with dependency-aware companion tickets.
+- Fast CLI health linter for broken/circular dependencies, duplicate index entries, duplicate active branches, and `DONE` tickets with unchecked criteria.
+- Idempotent `--sync-readme` generator for `tickets/README.md` progress bars and grouped ticket tables.
