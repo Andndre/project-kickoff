@@ -162,11 +162,16 @@ def load_board_data(target: Path) -> dict[str, Any]:
     readme_ids: list[str] = []
     if readme_path.is_file():
         readme_text = strip_code_fences(readme_path.read_text(encoding="utf-8-sig"))
-        # Only count list-item references (`- [ID]` or `- ID`) so prose mentions aren't flagged
+        # Count list-item (`- [ID]`) or synced board table (`| [ID]`) references so prose mentions aren't flagged
         for line in readme_text.splitlines():
             stripped = line.strip()
             if stripped.startswith(("-", "*")):
                 found = TICKET_ID_RE.findall(stripped)
+                if found:
+                    readme_ids.append(found[0])
+            elif stripped.startswith("|") and not stripped.startswith("| ---"):
+                first_cell = stripped.split("|", 2)[1].strip() if stripped.count("|") >= 2 else ""
+                found = TICKET_ID_RE.findall(first_cell)
                 if found:
                     readme_ids.append(found[0])
         readme_counts = Counter(readme_ids)
@@ -779,20 +784,22 @@ function buildSessionPrompt(primary) {
     .filter(Boolean);
   const allTargets = [primary, ...companions];
   const agentsLine = state.data.has_agents_md
-    ? "1. Baca `AGENTS.md` dan `tickets/README.md` terlebih dahulu.\n"
-    : "1. Baca `tickets/README.md` terlebih dahulu.\n";
+    ? "1. Baca `AGENTS.md` terlebih dahulu (jangan baca semua file di `tickets/` atau `tickets/README.md`; cukup baca tiket target di bawah).\n"
+    : "1. Jangan memindai semua file di `tickets/` atau `tickets/README.md`; langsung baca file tiket target di bawah.\n";
 
   const ticketBlocks = allTargets.map((t, idx) => {
     const unchecked = t.unchecked_criteria.length
       ? t.unchecked_criteria.map(c => `   - [ ] ${c}`).join("\n")
       : "   (Semua acceptance criteria sudah tercentang atau belum didefinisikan)";
+    const branchMeta = t.branch ? `, Branch: \`${t.branch}\`` : "";
+    const ownerMeta = t.owner && t.owner !== "unassigned" ? `, Owner: ${t.owner}` : "";
     const depsNote = t.blocked_by.length
       ? `   - PERHATIAN: Dependency belum DONE: ${t.blocked_by.join(", ")}\n`
       : "";
     const handoffNote = t.handoff
       ? `   - Handoff terakhir:\n     ${t.handoff.replace(/\n/g, "\n     ")}\n`
       : "";
-    return `${idx + 1}. **${t.id}** — ${t.title} (\`${t.path}\`, Status: ${t.status})\n${depsNote}${handoffNote}   - Sisa acceptance criteria:\n${unchecked}`;
+    return `${idx + 1}. **${t.id}** — ${t.title} (\`${t.path}\`, Status: ${t.status}${branchMeta}${ownerMeta})\n${depsNote}${handoffNote}   - Sisa acceptance criteria:\n${unchecked}`;
   }).join("\n\n");
 
   const modeNote = companions.length
@@ -806,11 +813,12 @@ ${agentsLine}2. ${modeNote}
 ${ticketBlocks}
 
 Aturan eksekusi:
-- Baca file tiket lengkapnya sebelum mengubah kode, lalu ubah \`Status: IN_PROGRESS\` dan isi \`Owner\` pada tiket yang sedang dikerjakan.
-- Jaga cakupan sesuai Scope & boundary di tiket; jangan mengubah file di luar kebutuhan tiket.
+- Sebelum mulai di tim multi-device, jalankan \`git fetch\` dan pastikan branch tiket belum diklaim/dikerjakan di remote, lalu checkout/buat branch tiket yang tercantum.
+- Baca file tiket target lengkapnya sebelum mengubah kode, lalu ubah \`Status: IN_PROGRESS\` dan isi \`Owner\` (di tim multi-orang/multi-device, sinkronkan klaim tiket ke remote sesuai konvensi tim agar device lain tidak mengambil tiket yang sama).
+- Jaga cakupan sesuai Scope & boundary (\`Allowed paths\` dan \`Do not touch\`) di tiket; jangan mengubah file di luar kebutuhan tiket.
 - Jalankan verifikasi yang relevan sesuai proyek dan catat hasil aktual di bagian Verification.
-- Tandai \`Status: DONE\` hanya jika semua acceptance criteria tercentang dan terverifikasi. Jika belum selesai, pertahankan \`IN_PROGRESS\` dan tulis \`Handoff\` yang jelas untuk sesi berikutnya.
-- Jangan membuat commit/push kecuali diminta eksplisit.`;
+- Tandai \`Status: DONE\` hanya jika semua acceptance criteria tercentang dan terverifikasi. Jika belum selesai, pertahankan \`IN_PROGRESS\` dan tulis \`Handoff\` yang ringkas (pointer file/simbol, keputusan, dan 1 langkah berikutnya).
+- Jangan push kode fitur atau edit \`tickets/README.md\` secara manual kecuali diminta eksplisit.`;
 }
 
 function renderDrawer() {

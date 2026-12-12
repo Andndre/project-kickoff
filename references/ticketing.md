@@ -12,12 +12,12 @@ Read this reference when creating, prioritizing, or continuing project tickets.
    - statuses such as `TODO`, `IN_PROGRESS`, `BLOCKED`, and `DONE`, unless the project already uses different terms.
 4. Keep the system easy to maintain. Add validation scripts or automation only when the volume and repeated failure modes justify them. Reuse existing validators when available.
 
-For repositories using the Markdown fallback (`tickets/README.md` + `tickets/<PREFIX>-NNN.md`), you can inspect readiness, validate dependencies, and generate new-session prompts with the bundled stdlib script (`scripts/ticket_board.py` in this skill):
+For repositories using the Markdown fallback (`tickets/README.md` + `tickets/<PREFIX>-NNN.md`), you can inspect readiness, validate dependencies, and sync the index table with `kickoff-board` (installed globally via this skill):
 
 ```powershell
-uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir .
-uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir . --validate
-uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir . --sync-readme
+kickoff-board --dir .
+kickoff-board --dir . --validate
+kickoff-board --dir . --sync-readme
 ```
 
 For example, a mature Markdown fallback uses an index pointing to canonical per-ticket files, lets dependencies determine readiness, and adds a lightweight validator for IDs, required sections, dependency cycles, and completion criteria only when ticket volume warrants it. Keep identifiers, sections, and evidence layouts tailored to the repository.
@@ -39,17 +39,15 @@ For larger work, group tickets into milestones or epics. Split by user-visible w
 
 ## Minimal Markdown index template (`tickets/README.md`)
 
-Use this only when the repository has no established tracker. Keep canonical status in each ticket file rather than mirroring it here.
+Use this only when the repository has no established tracker. Keep canonical status in each ticket file rather than mirroring it manually here. If you use `kickoff-board --sync-readme`, you do **not** need a duplicate `## Active order` bullet list—keep only the `<!-- TICKET_BOARD_START -->` ... `<!-- TICKET_BOARD_END -->` block.
 
 ```markdown
 # Tickets
 
 Short project purpose and how work is prioritized.
 
-## Active order
-
-- [APP-001](APP-001.md) - Short outcome-oriented title (depends: none)
-- [APP-002](APP-002.md) - Next outcome (depends: APP-001)
+<!-- TICKET_BOARD_START -->
+<!-- TICKET_BOARD_END -->
 ```
 
 ## Minimal Markdown ticket template
@@ -99,7 +97,8 @@ Blockers, decisions, and exact next step when work is not complete.
 
 - Show the next useful slice and its dependencies; do not fabricate a complete backlog while requirements remain uncertain.
 - Keep tickets small enough for one agent to understand, implement, and review as a coherent change. Avoid both catch-all tickets and tiny tasks with no independent outcome.
-- Start work by reading the ticket, dependencies, repository instructions, and relevant specialist skills. Preserve in-progress work and user changes.
+- Start work by reading **only** the assigned ticket (and direct dependencies if needed), repository instructions, and relevant specialist skills—avoid loading every file in `tickets/` into context. Preserve in-progress work and user changes.
+- Keep `Context minimum` and `Handoff` token-efficient: use `path/to/file` and symbol pointers, final decisions, and the exact next step instead of long prose summaries.
 - Mark work `DONE` only when all acceptance criteria are met and actual verification evidence is recorded. For `BLOCKED`, record the reason and what will unblock it.
 - When a ticket grows or reveals new scope, update the plan and create focused follow-up tickets. Keep parent/child dependencies acyclic and limited to actual prerequisites.
 - When ending a session mid-ticket, retain its in-progress state and write a handoff that lets another agent continue without replaying the whole investigation.
@@ -110,18 +109,18 @@ When two or more developers or coding agents work in parallel, apply these rules
 
 1. **Foundation / Contract Freeze (`-001`):** Make the first ticket (`<PREFIX>-001`) lock shared contracts before parallel feature work starts—database schema and migrations, dummy seeders, shared route mounts, layout/partials structure, and repository rules in `AGENTS.md`. Parallel feature tickets must `Depends` on `-001` rather than on each other.
 2. **Explicit File Ownership:** Every parallel ticket must define `Allowed paths` (files or directories the ticket may modify) and `Do not touch` (shared or locked files) inside `## Scope and boundary` to prevent merge conflicts across concurrent agents.
-3. **Branch & Owner per Ticket:** Assign `Owner` and a dedicated `Branch` (for example, `feat/APP-002-short-slug`) at kickoff. Avoid assigning two active tickets to the same branch.
-4. **Zero-Token Board Sync:** During feature implementation, an agent may only update the canonical `Status:` inside its own ticket file (`tickets/<PREFIX>-NNN.md`) before committing. Never edit `tickets/README.md` manually during feature work; regenerate the summary table using `scripts/ticket_board.py --sync-readme` locally or via CI on push/merge.
+3. **Branch, Remote Claim & Sync per Ticket:** Assign `Owner` and a dedicated `Branch` (for example, `feat/APP-002-short-slug`) at kickoff. Avoid assigning two active tickets to the same branch. Before an agent starts a `READY` ticket on any device, run `git fetch` and verify that the ticket's branch (or a claim commit/PR) does not already exist on the remote. When claiming a ticket (`Status: IN_PROGRESS` + `Owner`), push the claim/branch immediately (or claim via a remote tracker) so other devices do not pick up the same ticket.
+4. **Zero-Token Board Sync:** During feature implementation, an agent may only update the canonical `Status:` inside its own ticket file (`tickets/<PREFIX>-NNN.md`) before committing. Never edit `tickets/README.md` manually during feature work, and do not re-read `tickets/README.md` on every ticket session; regenerate the summary table using `kickoff-board --sync-readme` locally or via CI on push/merge.
 
 ### Board sync and CI automation
 
 Run `--sync-readme` to idempotently update the `<!-- TICKET_BOARD_START -->` ... `<!-- TICKET_BOARD_END -->` table in `tickets/README.md` without touching custom notes outside those markers:
 
 ```powershell
-uv run <path-to-project-kickoff>/scripts/ticket_board.py --dir . --sync-readme
+kickoff-board --dir . --sync-readme
 ```
 
-To auto-sync `tickets/README.md` when ticket files are pushed or merged to `main`, add `.github/workflows/sync-tickets.yml` (adjusting the script path if vendored in-repo, or installing via `uvx` / `pip`):
+To auto-sync `tickets/README.md` when ticket files are pushed or merged to `main`, add `.github/workflows/sync-tickets.yml` (either run from the packaged CLI via `uvx` if the skill repo is accessible, or vendor `scripts/ticket_board.py` into the project repo):
 
 ```yaml
 name: Sync Ticket Board
@@ -142,7 +141,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - name: Sync tickets/README.md
-        run: uv run scripts/ticket_board.py --dir . --sync-readme --validate
+        # For private skill repos without CI token access, vendor scripts/ticket_board.py and run:
+        # uv run scripts/ticket_board.py --dir . --sync-readme --validate
+        run: uvx --from git+https://github.com/Andndre/project-kickoff.git kickoff-board --dir . --sync-readme --validate
       - name: Commit updated board
         run: |
           if ! git diff --quiet tickets/README.md; then
